@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#08090c">
+<title>Kohbaan: The Seven Lamps</title>
+<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+<style>
+html, body { margin: 0; padding: 0; height: 100%; background: #08090c; color: #e9e2d0; overflow: hidden; touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; font-family: Georgia, "Times New Roman", serif; }
+#canvas { display: block; margin: 0; outline: none; }
+#front { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; background: radial-gradient(ellipse at 50% 35%, #1b1c22 0%, #08090c 70%); }
+#front h1 { margin: 0; font-size: clamp(38px, 9vw, 84px); letter-spacing: 0.08em; font-weight: 400; color: #e0ad55; }
+#front p { margin: 8px 0 0; font-size: clamp(14px, 2.6vw, 20px); opacity: 0.8; max-width: 34em; }
+#bar { width: min(420px, 70vw); height: 5px; margin-top: 34px; background: rgba(255,255,255,0.12); }
+#fill { width: 0; height: 100%; background: #e0ad55; }
+#play { display: none; margin-top: 30px; padding: 14px 54px; font: inherit; font-size: 24px; color: #e9e2d0; background: #3a230e; border: 2px solid #e0ad55; cursor: pointer; }
+#turn { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; background: #08090c; font-size: 22px; z-index: 5; padding: 24px; text-align: center; }
+@media (orientation: portrait) and (pointer: coarse) { body.on #turn { display: flex; } }
+</style>
+</head>
+<body>
+<canvas id="canvas">This browser can not show the game.</canvas>
+<div id="front">
+<h1>KOHBAAN</h1>
+<p>The Seven Lamps</p>
+<div id="bar"><div id="fill"></div></div>
+<p id="note">Loading</p>
+<button id="play">Play</button>
+</div>
+<div id="turn">Turn your phone sideways</div>
+<script>
+// big files lie on the server in pieces
+const PARTS = {"index.pck": {"n": 4, "size": 145303272}};
+const plain = window.fetch.bind(window);
+window.fetch = function (what, opt) {
+	const url = typeof what === 'string' ? what : what.url;
+	const name = url.split('?')[0].split('/').pop();
+	if (!(name in PARTS)) { return plain(what, opt); }
+	const n = PARTS[name].n;
+	let i = 0;
+	let reader = null;
+	const stream = new ReadableStream({
+		async pull(ctl) {
+			for (;;) {
+				if (reader === null) {
+					if (i >= n) { ctl.close(); return; }
+					const r = await plain(url.split('?')[0] + '.' + String(i).padStart(2, '0'), opt);
+					if (!r.ok) { ctl.error(new Error('Missing piece ' + i)); return; }
+					reader = r.body.getReader();
+					i += 1;
+				}
+				const q = await reader.read();
+				if (q.done) { reader = null; continue; }
+				ctl.enqueue(q.value);
+				return;
+			}
+		}
+	});
+	return Promise.resolve(new Response(stream, { status: 200, headers: { 'Content-Length': String(PARTS[name].size), 'Content-Type': name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream' } }));
+};
+</script>
+<script src="index.js"></script>
+<script>
+const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":145303272,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const THREADS = false;
+const PACK = CONFIG.mainPack || CONFIG.executable + '.pck';
+const front = document.getElementById('front');
+const fill = document.getElementById('fill');
+const note = document.getElementById('note');
+const play = document.getElementById('play');
+const all = Object.values(CONFIG.fileSizes || {}).reduce(function (a, b) { return a + b; }, 0);
+const engine = new Engine(Object.assign({}, CONFIG, {
+	onProgress: function (now, total) {
+		const t = Math.max(total, all);
+		if (t > 0) {
+			fill.style.width = Math.min(100, now / t * 100) + '%';
+			note.textContent = 'Loading ' + Math.round(now / 1048576) + ' of ' + Math.round(t / 1048576) + ' MB';
+		}
+	}
+}));
+function fail(e) { note.style.color = '#e07050'; note.textContent = String(e && e.message ? e.message : e); console.error(e); }
+const missing = Engine.getMissingFeatures({ threads: THREADS });
+if (missing.length) {
+	fail('This browser is missing: ' + missing.join(', '));
+} else {
+	Promise.all([engine.init(CONFIG.executable), engine.preloadFile(PACK, PACK)]).then(function () {
+		fill.style.width = '100%';
+		note.textContent = 'Ready';
+		play.style.display = 'block';
+	}).catch(fail);
+}
+play.addEventListener('click', function () {
+	const el = document.documentElement;
+	const go = el.requestFullscreen || el.webkitRequestFullscreen;
+	if (go) {
+		Promise.resolve(go.call(el)).then(function () {
+			if (screen.orientation && screen.orientation.lock) { return screen.orientation.lock('landscape'); }
+		}).catch(function () {});
+	}
+	document.body.classList.add('on');
+	play.style.display = 'none';
+	note.textContent = 'Starting';
+	engine.start({ args: ['--main-pack', PACK].concat(CONFIG.args || []) }).then(function () { front.style.display = 'none'; document.getElementById('canvas').focus(); }).catch(fail);
+});
+</script>
+</body>
+</html>
+
