@@ -8,7 +8,6 @@
 <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 
-
 <style>
 html, body { margin: 0; padding: 0; height: 100%; background: #08090c; color: #e9e2d0; overflow: hidden; touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; font-family: Georgia, "Times New Roman", serif; }
 #canvas { display: block; margin: 0; outline: none; }
@@ -35,7 +34,7 @@ html, body { margin: 0; padding: 0; height: 100%; background: #08090c; color: #e
 <script>
 // Big files lie on the server in pieces. Every piece is kept on the phone after the first
 // visit, under the name of its content: only what has really changed is loaded again.
-const PARTS = {"index.pck": {"size": 145303272, "cut": true, "h": ["a6f5875c4e4c5525", "04f68e9b87dc173d", "55d553585fbb670a", "864a7199eafd1c8c"]}, "index.wasm": {"size": 32012415, "cut": false, "h": ["ff9a6dd128625680"]}};
+const PARTS = {"index.pck": {"size": 145306280, "cut": true, "h": ["ea5df166467d2df2", "0c837705e91a2557", "be7c605d6e983f1e", "a7f88fe8a14d87ad"]}, "index.wasm": {"size": 32012415, "cut": false, "h": ["ff9a6dd128625680"]}};
 const plain = window.fetch.bind(window);
 const saves = [];
 const wanted = [];
@@ -117,7 +116,7 @@ window.fetch = function (what, opt) {
 </script>
 <script src="index.js"></script>
 <script>
-const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":145303272,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":145306280,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const THREADS = false;
 const PACK = CONFIG.mainPack || CONFIG.executable + '.pck';
 const front = document.getElementById('front');
@@ -164,3 +163,4 @@ play.addEventListener('click', function () {
 </script>
 </body>
 </html>
+
