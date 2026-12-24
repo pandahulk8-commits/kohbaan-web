@@ -8,6 +8,7 @@
 <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 
+
 <style>
 html, body { margin: 0; padding: 0; height: 100%; background: #08090c; color: #e9e2d0; overflow: hidden; touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; font-family: Georgia, "Times New Roman", serif; }
 #canvas { display: block; margin: 0; outline: none; }
@@ -32,34 +33,86 @@ html, body { margin: 0; padding: 0; height: 100%; background: #08090c; color: #e
 </div>
 <div id="turn">Turn your phone sideways</div>
 <script>
-// big files lie on the server in pieces
-const PARTS = {"index.pck": {"n": 4, "size": 145303272}};
+// Big files lie on the server in pieces. Every piece is kept on the phone after the first
+// visit, under the name of its content: only what has really changed is loaded again.
+const PARTS = {"index.pck": {"size": 145303272, "cut": true, "h": ["a6f5875c4e4c5525", "04f68e9b87dc173d", "55d553585fbb670a", "864a7199eafd1c8c"]}, "index.wasm": {"size": 32012415, "cut": false, "h": ["ff9a6dd128625680"]}};
 const plain = window.fetch.bind(window);
+const saves = [];
+const wanted = [];
+let fromNet = 0;
+
+async function piece(url, mark) {
+	const key = new URL(url + '?v=' + mark, location.href).href;
+	if (!wanted.includes(key)) { wanted.push(key); }
+	let box = null;
+	try {
+		box = await caches.open('kohbaan');
+		const have = await box.match(key);
+		if (have) { return have; }
+	} catch (e) { box = null; }
+	fromNet += 1;
+	const r = await plain(key);
+	if (!r.ok) { throw new Error('Could not load ' + url.split('/').pop() + ' (' + r.status + ')'); }
+	if (box) { saves.push(box.put(key, r.clone()).then(function () { return true; }).catch(function () { return false; })); }
+	return r;
+}
+
+async function tidy() {
+	// pieces of an older version make room
+	try {
+		await Promise.all(saves);
+		const box = await caches.open('kohbaan');
+		let ok = true;
+		for (const k of wanted) { if (!(await box.match(k))) { ok = false; } }
+		for (const k of await box.keys()) { if (!wanted.includes(k.url)) { await box.delete(k); } }
+		if (navigator.storage && navigator.storage.persist) { await navigator.storage.persist(); }
+		return ok;
+	} catch (e) { return false; }
+}
+
 window.fetch = function (what, opt) {
-	const url = typeof what === 'string' ? what : what.url;
-	const name = url.split('?')[0].split('/').pop();
+	const url = (typeof what === 'string' ? what : what.url).split('?')[0];
+	const name = url.split('/').pop();
 	if (!(name in PARTS)) { return plain(what, opt); }
-	const n = PARTS[name].n;
+	const p = PARTS[name];
 	let i = 0;
 	let reader = null;
+	let given = 0;
+	let skip = 0;
+	let tries = 0;
 	const stream = new ReadableStream({
 		async pull(ctl) {
 			for (;;) {
-				if (reader === null) {
-					if (i >= n) { ctl.close(); return; }
-					const r = await plain(url.split('?')[0] + '.' + String(i).padStart(2, '0'), opt);
-					if (!r.ok) { ctl.error(new Error('Missing piece ' + i)); return; }
-					reader = r.body.getReader();
-					i += 1;
+				if (reader === null && i >= p.h.length) { ctl.close(); return; }
+				try {
+					if (reader === null) {
+						const r = await piece(p.cut ? url + '.' + String(i).padStart(2, '0') : url, p.h[i]);
+						reader = r.body.getReader();
+						skip = given;
+					}
+					const q = await reader.read();
+					if (q.done) { reader = null; given = 0; tries = 0; i += 1; continue; }
+					let v = q.value;
+					if (skip > 0) {
+						const c = Math.min(skip, v.length);
+						skip -= c;
+						v = v.subarray(c);
+						if (v.length === 0) { continue; }
+					}
+					given += v.length;
+					ctl.enqueue(v);
+					return;
+				} catch (e) {
+					// the line broke: the same piece once more, from where it stopped
+					reader = null;
+					tries += 1;
+					if (tries > 8) { ctl.error(e); return; }
+					await new Promise(function (go) { setTimeout(go, 1500); });
 				}
-				const q = await reader.read();
-				if (q.done) { reader = null; continue; }
-				ctl.enqueue(q.value);
-				return;
 			}
 		}
 	});
-	return Promise.resolve(new Response(stream, { status: 200, headers: { 'Content-Length': String(PARTS[name].size), 'Content-Type': name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream' } }));
+	return Promise.resolve(new Response(stream, { status: 200, headers: { 'Content-Length': String(p.size), 'Content-Type': name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream' } }));
 };
 </script>
 <script src="index.js"></script>
@@ -90,6 +143,9 @@ if (missing.length) {
 		fill.style.width = '100%';
 		note.textContent = 'Ready';
 		play.style.display = 'block';
+		tidy().then(function (ok) {
+			if (ok && note.textContent === 'Ready') { note.textContent = fromNet > 0 ? 'Ready. Saved on this phone, it will not load again.' : 'Ready. Opened from this phone.'; }
+		});
 	}).catch(fail);
 }
 play.addEventListener('click', function () {
@@ -108,4 +164,3 @@ play.addEventListener('click', function () {
 </script>
 </body>
 </html>
-
